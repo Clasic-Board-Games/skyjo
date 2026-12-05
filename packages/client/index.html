@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ff5a36">
+<title>Low Tide</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header>
+  <div class="logo"><img src="./low-tide-logo-light.svg" alt="Low Tide" class="lt-light"><img src="./low-tide-logo-dark.svg" alt="Low Tide" class="lt-dark"></div>
+  <nav>
+    <a href="#play" data-v="play">Play</a>
+    <a href="#lobby" data-v="lobby">Lobby</a>
+    <a href="#setup" data-v="setup">Create table</a>
+    <a href="#ranks" data-v="ranks">Rankings</a>
+    <a href="#player" data-v="player">Profile</a>
+  </nav>
+</header>
+
+<section id="play" class="view">
+  <div id="stage">
+    <div id="banner"><span class="pill" id="turnPill">Not at a table</span><span class="pill" id="roundPill" hidden></span><span class="pill" id="rulePill" hidden></span></div>
+    <div id="views"><button data-cam="seat">My seat</button><button data-cam="top">Top down</button><button data-cam="table">Whole table</button></div>
+    <button id="panelBtn">Info and chat</button><div id="bubbles"></div><div id="phonePool" class="mini" aria-label="Your pool"></div>
+    <div id="prompt" role="status" hidden><span id="promptText"></span><button class="pri" id="tossBtn" hidden>Toss it</button><button id="takeBtn" hidden>Take the shore card</button><button id="drawBtn" hidden>Draw from the deck</button></div>
+    <div id="flash" aria-hidden="true">Wave!</div>
+    <div id="bigVid"><canvas width="384" height="300" aria-label="Enlarged video"></canvas></div>
+    <div id="waiting" hidden><div class="card"><div class="row" style="justify-content:space-between"><h3 id="wTitle">Waiting for players</h3><span class="tag" id="wType" style="margin:0"></span></div>
+      <div id="wSeats" class="tables"></div><ul id="wRules" class="note" style="margin:0;padding-left:18px"></ul>
+      <div class="row" id="wHost"><button id="wBot">Add a bot</button><button class="pri" id="wStart">Start the game</button></div><p class="note" id="wNote" style="margin:0"></p>
+      <div class="row"><button id="wLeave">Leave table</button></div></div></div>
+    <div id="scores" hidden><div class="card"><h3 id="sTitle">Round over</h3><div class="scroll"><table id="sTab"></table></div><p class="note" id="sNote" style="margin:0"></p></div></div>
+    <div id="empty"><div><h2>No game running</h2><p class="note" style="font-size:16px;margin:0">Nothing starts on its own. Create a ranked or casual table, or join one from the lobby. The game begins when the host presses Start.</p><div class="row" style="justify-content:center"><a href="#setup"><button class="pri" tabindex="-1">Create a table</button></a><a href="#lobby"><button tabindex="-1">Go to the lobby</button></a></div></div></div>
+    <div id="hint">Drag to orbit, scroll to zoom. Click the deck or the shore to take a card, then click or drag it onto your pool. Don't want it? Drop it on the shore.</div>
+  </div>
+  <aside>
+    <button id="panelClose" class="phoneOnly">Close panel</button>
+    <div id="specBar" class="card" hidden style="padding:14px;gap:8px"><b id="specTitle"></b><span class="note">You're watching as a spectator. You see the table and chat, but no player video or audio.</span><div class="row"><button id="specLeave">Back to lobby</button></div></div>
+    <div id="poolBox"><div class="lbl">Your pool <span class="note" id="poolSum"></span></div><div class="mini" id="mini"></div></div>
+    <div id="avBox"><div class="lbl">Voice and video <span class="note" id="avState"></span></div>
+      <div class="avbar"><select id="micMode" aria-label="Microphone mode"><option value="open">Open mic</option><option value="ptt">Push-to-talk</option></select><button id="micBtn">Mute me</button><button id="pttBtn" hidden>Hold to talk</button><button id="camBtn">Turn camera on</button></div>
+      <p class="note" style="margin:6px 0 0" id="avNote">Your camera stays off until you turn it on.</p></div>
+    <div><div class="lbl">Players</div><div class="scroll"><table id="ptab"></table></div></div>
+    <div><div class="lbl">Round by round<span class="row"><button id="rulesBtn">Table rules</button><button id="cardsBtn">Card chart</button></span></div><div class="scroll"><table id="rtab"></table></div></div>
+    <div>
+      <div class="tabs" role="tablist"><button class="on" data-tab="chat">Table chat</button><button data-tab="log">Game log</button></div>
+      <div id="chatPane"><div class="feed" id="gchat" aria-live="polite"></div>
+        <form class="say" id="gsay"><input id="gmsg" maxlength="300" placeholder="Message the table" aria-label="Message the table"><button class="pri">Send</button></form>
+        <div class="emotes" id="gemo"><button>Good luck</button><button>Nice move</button><button>Ouch</button><button>Good game</button></div></div>
+      <div id="logPane" hidden><div class="feed" id="log"></div></div>
+    </div>
+    <div class="row"><button id="rematchBtn" hidden>Rematch</button><button id="leaveBtn">Leave table</button></div>
+  </aside>
+</section>
+
+<section id="lobby" class="view"><div class="band">
+  <h2>Lobby</h2>
+  <p class="note" id="lobbyState">Connecting…</p>
+  <div class="grid2">
+    <div class="card ranked">
+      <div class="row" style="justify-content:space-between"><h3>Ranked games</h3><span class="tag" style="margin:0">people only</span></div>
+      <p class="note" style="margin:0">Ranked games change your rating on the launcher. Everyone on a ladder plays the same rules, and AI bots cannot join.</p>
+      <div class="field"><span>Ladder</span><div class="presets" id="rLadder" style="margin:0"></div></div>
+      <div class="row" style="align-items:end">
+        <label class="field" style="flex:2 1 180px"><span>Table name</span><input id="rName" maxlength="40"></label>
+        <label class="field" style="flex:1 1 110px"><span>Seats</span><select id="rSeats"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+      </div>
+      <div class="row"><button class="pri" id="rCreate">Create ranked table</button><button id="rFind">Find a ranked table</button></div>
+      <p class="note" id="rNote" style="margin:0">Creating opens your waiting room. The game starts when you press Start, once at least 2 people have joined.</p>
+      <div style="border-top:1px solid var(--line);padding-top:12px"><div class="lbl">Open ranked tables</div><div class="tables" id="rOpen"></div></div>
+      <div class="row"><span class="note" id="myRating"></span><a href="#ranks" class="note">Rankings</a></div>
+    </div>
+    <div class="card"><h3>Casual games</h3>
+      <p class="note" style="margin:0">Any rules you like, and AI bots can fill empty seats. Ratings stay the same.</p>
+      <label class="field"><span>Players at the table</span><select id="pcount"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+      <label class="field"><span>Bots fill empty seats at</span><select id="pdiff"><option value="0">Easy: plays at random</option><option value="1" selected>Normal: keeps low cards</option><option value="2">Hard: hunts for Waves</option><option value="3">Expert: tracks every card</option><option value="mix">Mixed table</option></select></label>
+      <div class="row"><button class="pri" id="practice">Set up a casual game with bots</button><a href="#setup"><button tabindex="-1">Custom rules</button></a></div>
+      <p class="note" style="margin:0">This opens your waiting room. Bots take the empty seats when you press Start.</p>
+    </div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h3>Open tables</h3><a href="#setup"><button class="pri pm" tabindex="-1">New table</button></a></div>
+      <div class="seg" id="tFilter"><button class="on" data-f="all">All</button><button data-f="ranked">Ranked</button><button data-f="casual">Casual</button></div>
+      <div class="tables" id="openTables"></div></div>
+    <div class="card"><h3>Games in progress</h3><div class="tables" id="liveTables"></div><p class="note" style="margin:0">Spectators see the table and chat only, with no player video or audio.</p></div>
+    <div class="card">
+      <h3>Lobby voice</h3>
+      <div class="vc" id="vc"></div>
+      <div class="row"><button id="vjoin">Join voice</button><button id="lptt" hidden>Hold to talk</button></div>
+      <p class="note" id="vnote">Lobby voice is push-to-talk: hold the button or the space bar.</p>
+    </div>
+    <div class="card">
+      <h3>Lobby chat</h3>
+      <div class="feed" id="lchat" aria-live="polite"></div>
+      <form class="say" id="lsay"><input id="lmsg" maxlength="300" placeholder="Say hi to the lobby" aria-label="Message the lobby"><button class="pri">Send</button></form>
+      <p class="note" id="online" style="margin:0"></p>
+    </div>
+  </div>
+</div></section>
+
+<section id="setup" class="view"><div class="band">
+  <h2>Create a table</h2>
+  <p class="note">You're the host. Everyone sees these rules before they join. Creating a table opens a waiting room: the game starts only when you press Start.</p>
+  <div class="card" style="margin-top:18px;padding:16px"><div class="field"><span>Game type</span><div class="seg" id="gType"><button data-t="ranked">Ranked</button><button data-t="casual">Casual</button></div></div><p class="note" id="gTypeNote" style="margin:0"></p></div>
+  <div class="presets" id="presets"></div>
+  <div class="setup">
+    <div class="cols" id="form"></div>
+    <div class="card sum"><h3>Rules summary</h3><div id="sumStatus" class="status"></div><ul id="sumList"></ul>
+      <button class="pri" id="create">Create table</button>
+      <form class="say" id="saveForm"><input id="presetName" maxlength="24" placeholder="Name these rules" aria-label="Preset name"><button>Save preset</button></form>
+      <p class="note" id="saveNote">Saved presets are kept on your launcher account and always play as casual.</p></div>
+  </div>
+</div></section>
+
+<section id="player" class="view"><div class="band">
+  <h2>Your profile</h2>
+  <p class="note">Your name and sign-in come from your game launcher. Mic, camera and volume settings are shared with your other launcher games.</p>
+  <div class="grid2">
+    <div class="card"><h3>Identity</h3>
+      <div class="row" style="gap:16px"><canvas id="avPrev" width="192" height="192" style="width:96px;height:96px;border-radius:50%"></canvas><div><b id="pName" style="font-size:20px"></b><div class="note">From your launcher account</div></div></div>
+      <div class="field"><span>Avatar (shown when your camera is off)</span><div class="seg" id="avSeg"><button data-a="initials">Initials</button><button data-a="wave">Wave</button><button data-a="anchor">Anchor</button><button data-a="star">Star</button></div></div>
+      <div class="field"><span>Seat color</span><div class="row" id="colSeg"></div></div>
+      <div class="stats" id="pStats"></div>
+      <p class="note" style="margin:0" id="saveState">Saved to your launcher account.</p>
+    </div>
+    <div class="card"><h3>Microphone and speakers</h3>
+      <label class="field"><span>Microphone</span><select id="selMic"></select></label>
+      <div class="row"><button id="micTest">Test microphone</button><div class="meter" aria-label="Mic level"><i id="micLvl"></i></div></div>
+      <label class="field"><span>Mic volume: <output id="micVolO"></output></span><input type="range" id="micVol" min="0" max="100"></label>
+      <label class="chk"><input type="checkbox" id="noise"> Noise suppression (filters keyboard and room noise)</label>
+      <label class="field"><span>Speakers</span><select id="selSpk"></select></label>
+      <label class="field"><span>Speaker volume: <output id="spkVolO"></output></span><input type="range" id="spkVol" min="0" max="100"></label>
+      <button id="spkTest">Play test sound</button>
+      <p class="note" style="margin:0">Which mic and speakers you use is remembered on this device. Volumes and noise suppression follow your launcher account to every game.</p>
+    </div>
+    <div class="card"><h3>Camera</h3>
+      <label class="field"><span>Camera</span><select id="selCam"></select></label>
+      <video id="camPrev" playsinline muted></video>
+      <button id="camTest">Preview camera</button>
+      <p class="note" style="margin:0">Your camera choice is remembered on this device. Nothing is sent while you preview.</p>
+    </div>
+    <div class="card"><h3>Device and display</h3>
+      <div class="status cs" id="devInfo"></div>
+      <label class="field"><span>Layout</span><select id="selLay"><option value="auto">Automatic</option><option value="desktop">Computer</option><option value="tablet">Tablet</option><option value="phone">Phone</option></select></label>
+      <label class="field"><span>Graphics quality</span><select id="selGfx"><option value="auto">Automatic</option><option value="low">Low: smooth on older phones</option><option value="medium">Medium</option><option value="high">High: soft shadows, sharpest</option></select></label>
+      <label class="field"><span>Video window size</span><select id="selVid"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
+      <p class="note" style="margin:0">Automatic picks the best fit for each device you play on.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="ranks" class="view"><div class="band">
+  <h2>Rankings</h2>
+  <div class="seg" id="ladTabs" style="margin-top:16px"><button data-l="classic" class="on">Classic ladder</button><button data-l="quick">Quick ladder</button><button data-l="marathon">Marathon ladder</button><button data-l="overall">Family overall</button></div>
+  <div class="grid2">
+    <div class="card" id="profile"></div>
+    <div class="card"><h3>Leaderboard</h3><div class="scroll"><table id="lb"></table></div><p class="note" id="lbNote">Ratings are kept by your game launcher.</p></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h3>Recent games</h3><div class="scroll"><table id="recent"></table></div></div>
+</div></section>
+
+<div class="modal" id="M" hidden></div>
+<div id="toast" hidden></div>
+<div id="login" hidden><div class="box"><img src="./low-tide-logo-light.svg" alt="Low Tide" class="lt-light" style="height:56px;width:auto"><img src="./low-tide-logo-dark.svg" alt="Low Tide" class="lt-dark" style="height:56px;width:auto"><p id="loginMsg">Open the game from your game launcher to sign in.</p>
+  <form id="devLogin" class="say" hidden><input id="devName" maxlength="24" placeholder="Your name (dev sign-in)" aria-label="Your name"><button class="pri">Play</button></form></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
