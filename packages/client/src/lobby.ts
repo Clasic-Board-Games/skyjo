@@ -6,6 +6,7 @@ import { casualDefaults } from './setup.js';
 import { enter, inTable } from './table.js';
 import { app } from './state.js';
 import { $, $$, ask, esc, initials, toast } from './ui.js';
+import { av } from './launcher-av.js';
 import { voice } from './voice.js';
 import { bridge } from './launcher-bridge.js';
 
@@ -148,8 +149,8 @@ export function initLobby() {
   });
   const ptt = (on: boolean) => { if (voice.key !== 'lobby') return; $('#lptt').classList.toggle('hold', on); void voice.setMic(on); };
   (['pointerdown', 'pointerup', 'pointerleave'] as const).forEach(ev => $('#lptt').addEventListener(ev, () => ptt(ev === 'pointerdown')));
-  document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && $('#lobby').classList.contains('on') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement as HTMLElement)?.tagName)) { e.preventDefault(); ptt(true); } });
-  document.addEventListener('keyup', e => { if (e.code === 'Space') ptt(false); });
+  document.addEventListener('keydown', e => { if (e.code === av.get().pttKey && !e.repeat && $('#lobby').classList.contains('on') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement as HTMLElement)?.tagName)) { e.preventDefault(); ptt(true); } });
+  document.addEventListener('keyup', e => { if (e.code === av.get().pttKey) ptt(false); });
   voice.onChange(renderVoice);
   renderVoice();
   renderRooms();

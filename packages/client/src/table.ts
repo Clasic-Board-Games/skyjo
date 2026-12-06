@@ -5,6 +5,7 @@ import { forget, net, remember, type ChatLine, type TableInfo } from './net.js';
 import { createScene, type Scene } from './scene.js';
 import { app, layout, seatColors } from './state.js';
 import { $, $$, ask, closeModal, drawAvatar, esc, toast } from './ui.js';
+import { av } from './launcher-av.js';
 import { voice } from './voice.js';
 import { bridge } from './launcher-bridge.js';
 
@@ -14,7 +15,8 @@ let scene: Scene | null = null;
 let chat: ChatLine[] = [];
 let lastLog = 0;
 let big = -1;
-let micMode: 'open' | 'ptt' = 'open';
+// Starts from the launcher's Audio & video settings; the table's own selector can change it for now.
+let micMode: 'open' | 'ptt' = av.get().pushToTalk ? 'ptt' : 'open';
 let ptt = false;
 let ratings: any = null;
 let result: any = null;
@@ -153,7 +155,7 @@ async function syncVoice() {
   const key = `table:${T.roomId}`;
   if (T.status === 'playing' && voice.key !== key && voiceTried !== key) {
     voiceTried = key; // one attempt per table, so a server without voice isn't asked on every move
-    try { await voice.join(key, { mic: micMode === 'open' }); $('#avState').textContent = ''; }
+    try { await voice.join(key, { mic: micMode === 'open', cam: true }); $('#avState').textContent = ''; }
     catch (e: any) { $('#avState').textContent = `(${e.message})`; }
   }
   syncAV();
@@ -427,8 +429,16 @@ export function initTable() {
   $('#camBtn').addEventListener('click', () => void voice.setCamera(!voice.camOn).then(syncAV));
   const pttOn = (on: boolean) => { if (micMode !== 'ptt' || !voice.room || !voice.key.startsWith('table:')) return; ptt = on; $('#pttBtn').classList.toggle('hold', on); void voice.setMic(on); };
   (['pointerdown', 'pointerup', 'pointerleave'] as const).forEach(ev => $('#pttBtn').addEventListener(ev, () => pttOn(ev === 'pointerdown')));
-  document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && !/INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement as HTMLElement)?.tagName) && $('#play').classList.contains('on')) { e.preventDefault(); pttOn(true); } });
-  document.addEventListener('keyup', e => { if (e.code === 'Space') pttOn(false); });
+  document.addEventListener('keydown', e => { if (e.code === av.get().pttKey && !e.repeat && !/INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement as HTMLElement)?.tagName) && $('#play').classList.contains('on')) { e.preventDefault(); pttOn(true); } });
+  document.addEventListener('keyup', e => { if (e.code === av.get().pttKey) pttOn(false); });
+  // This table runs its own push-to-talk (button and key), following the launcher's setting.
+  voice.ownPushToTalk = true;
+  av.onChange((now, before) => {
+    if (now.pushToTalk === before.pushToTalk) return;
+    micMode = now.pushToTalk ? 'ptt' : 'open';
+    void voice.setMic(micMode === 'open' && !now.joinMuted);
+    syncAV();
+  });
   voice.onChange(() => { syncAV(); if (V()) renderPlayers(V()!); });
   setInterval(tickScores, 500);
 }
