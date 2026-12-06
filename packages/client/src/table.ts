@@ -6,6 +6,7 @@ import { createScene, type Scene } from './scene.js';
 import { app, layout, seatColors } from './state.js';
 import { $, $$, ask, closeModal, drawAvatar, esc, toast } from './ui.js';
 import { voice } from './voice.js';
+import { bridge } from './launcher-bridge.js';
 
 let room: Room | null = null;
 let T: TableInfo | null = null;
@@ -120,7 +121,7 @@ export async function enter(r: Room) {
   r.onMessage('pong', () => {});
   r.onLeave(code => {
     if (room !== r) return;
-    room = null; T = null; forget(); void voice.leave();
+    room = null; T = null; forget(); bridge.setTable(null); void voice.leave();
     if (code === 4001) toast('The host removed you from the table.');
     else if (code > 1000) toast('Disconnected from the table.');
     renderEmpty();
@@ -130,7 +131,7 @@ export async function enter(r: Room) {
 
 export async function leave(goLobby = true) {
   const r = room;
-  room = null; T = null; forget();
+  room = null; T = null; forget(); bridge.setTable(null);
   await voice.leave();
   closeModal();
   if (r) await r.leave(true).catch(() => {});
@@ -209,22 +210,34 @@ function render() {
   renderLog(v);
 }
 
+/** Tell the launcher which table you sit at, so friends you invite land here and show up in the waiting room. */
+function reportTable() {
+  const t = T;
+  if (!t || t.spectator || t.you === null) { bridge.setTable(null); return; }
+  const people = t.seats.filter(s => !s.bot).length;
+  bridge.setTable({ id: t.roomId, name: t.settings.name, status: t.status === 'waiting' ? 'waiting' : 'playing', openSeats: Math.max(0, t.settings.players - people) });
+}
+
 function renderWaiting() {
   const t = T!;
+  reportTable();
   const w = $('#waiting');
   w.hidden = t.status !== 'waiting';
   if (w.hidden) return;
+  const invited = bridge.invited(t.roomId, t.seats.map(s => s.id)).filter(i => i.status !== 'declined').length;
   const host = t.seats[t.you ?? -1]?.host;
   const ranked = t.settings.ranked;
   const people = t.seats.filter(s => !s.bot).length;
   $('#wTitle').textContent = t.spectator ? `${t.settings.name}: waiting to start` : `${t.settings.name}: waiting for players`;
   $('#wType').textContent = ranked ? `ranked · ${ladderName(t.ladder)}` : 'casual';
-  const empty = t.settings.players - t.seats.length;
+  const empty = Math.max(0, t.settings.players - t.seats.length - invited);
   const emptyNote = ranked ? 'Empty seat: waiting for a player' : t.botLevel === 'none' ? 'Empty seat: stays empty unless someone joins' : 'Empty seat: a bot takes it when the host starts';
-  $('#wSeats').innerHTML = t.seats.map((s, i) => `<div class="seatrow"><span><span class="dot ${s.connected ? '' : 'off'}"></span>${esc(s.name)}${s.bot ? ` <span class="note">${s.level} bot</span>` : ''}${s.host ? ' <span class="tag">host</span>' : ''}</span>${host && s.bot ? `<button class="pm" data-rm="${i}">Remove</button>` : ''}</div>`).join('') +
+  $('#wSeats').innerHTML = t.seats.map((s, i) => `<div class="seatrow"><span class="lb-who"><span class="dot ${s.connected ? '' : 'off'}"></span>${s.bot ? '' : bridge.avatarImg(s.id, s.name)}${esc(s.name)}${s.bot ? ` <span class="note">${s.level} bot</span>` : ''}${s.host ? ' <span class="tag">host</span>' : ''}</span>${host && s.bot ? `<button class="pm" data-rm="${i}">Remove</button>` : ''}</div>`).join('') +
+    bridge.invitedHtml(t.roomId, t.seats.map(s => s.id)) +
     Array.from({ length: empty }, () => `<div class="seatrow note">${emptyNote}</div>`).join('');
   $('#wRules').innerHTML = t.summary.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('');
   $('#wHost').hidden = !host;
+  $('#wInvite').innerHTML = (t.spectator ? '' : bridge.inviteButtonHtml('Invite friends'));
   $('#wBot').hidden = ranked;
   const canStart = ranked ? people >= 2 : t.seats.length >= 2 || (t.botLevel !== 'none' && t.settings.players >= 2);
   ($('#wStart') as HTMLButtonElement).disabled = !canStart;
@@ -378,6 +391,7 @@ function cardChart() {
 }
 
 export function initTable() {
+  bridge.onChange(() => { if (T && T.status === 'waiting') renderWaiting(); });
   ['#mini', '#phonePool'].forEach(id => $(id).addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]'); if (!b) return;
     const slot = +b.dataset.slot!;
