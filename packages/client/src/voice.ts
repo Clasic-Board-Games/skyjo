@@ -66,6 +66,19 @@ export class Voice {
     room
       .on(RoomEvent.TrackSubscribed, (track, pub, p) => this.attach(track, pub, p))
       .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => this.detach(track, p))
+      // Turning a camera off mutes its track; turning it back on unmutes it (same track, new camera
+      // feed). Drop the card's video while muted and attach a fresh element on unmute, so the card goes
+      // back to live video instead of staying on "camera off" or the last frame.
+      .on(RoomEvent.TrackMuted, (pub, p) => {
+        if (pub.kind !== Track.Kind.Video || p === room.localParticipant) return;
+        this.dropVideo(p.identity, pub.track as RemoteTrack | undefined);
+        this.emit();
+      })
+      .on(RoomEvent.TrackUnmuted, (pub, p) => {
+        if (pub.kind !== Track.Kind.Video || p === room.localParticipant || !pub.track) return;
+        this.attachVideo(pub.track as RemoteTrack, pub as RemoteTrackPublication, p as RemoteParticipant);
+        this.emit();
+      })
       .on(RoomEvent.ActiveSpeakersChanged, (sp: Participant[]) => { this.speaking = new Set(sp.map(s => s.identity)); this.emit(); })
       .on(RoomEvent.ParticipantConnected, () => this.refreshPeople())
       .on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => { this.videos.get(p.identity)?.remove(); this.videos.delete(p.identity); this.refreshPeople(); })
@@ -99,18 +112,30 @@ export class Voice {
       document.body.appendChild(el);
       this.audio.set(p.identity, [...(this.audio.get(p.identity) ?? []), el]);
       this.applyVolume(p);
-    } else if (track.kind === Track.Kind.Video) {
-      // Seat cards are about 300 px wide, so the middle simulcast layer is plenty.
-      pub.setVideoQuality(VideoQuality.MEDIUM);
-      const el = track.attach() as HTMLVideoElement;
-      el.muted = true; el.playsInline = true; el.autoplay = true;
-      el.width = 320; el.height = 240;
-      this.videos.get(p.identity)?.remove();
-      videoHost().appendChild(el);
-      this.videos.set(p.identity, el);
-      void el.play().catch(() => {});
+    } else if (track.kind === Track.Kind.Video && !pub.isMuted) {
+      this.attachVideo(track, pub, p);
     }
     this.emit();
+  }
+
+  private attachVideo(track: RemoteTrack, pub: RemoteTrackPublication, p: RemoteParticipant) {
+    // Seat cards are about 300 px wide, so the middle simulcast layer is plenty.
+    pub.setVideoQuality(VideoQuality.MEDIUM);
+    this.dropVideo(p.identity, track);
+    const el = track.attach() as HTMLVideoElement;
+    el.muted = true; el.playsInline = true; el.autoplay = true;
+    el.width = 320; el.height = 240;
+    videoHost().appendChild(el);
+    this.videos.set(p.identity, el);
+    void el.play().catch(() => {});
+  }
+
+  private dropVideo(identity: string, track?: RemoteTrack) {
+    const old = this.videos.get(identity);
+    if (!old) return;
+    track?.detach(old);
+    old.remove();
+    this.videos.delete(identity);
   }
 
   private detach(track: RemoteTrack, p: RemoteParticipant) {
@@ -140,9 +165,14 @@ export class Voice {
       const pub = await this.room.localParticipant.setCameraEnabled(on, { deviceId: local.get().cam });
       this.camOn = on;
       const t = pub?.videoTrack;
-      this.localVideo?.remove();
+      // Always start from a fresh element: after off/on the camera has a new feed.
+      if (this.localVideo) { t?.detach(this.localVideo); this.localVideo.remove(); }
       this.localVideo = on && t ? (t.attach() as HTMLVideoElement) : null;
-      if (this.localVideo) { this.localVideo.muted = true; this.localVideo.playsInline = true; videoHost().appendChild(this.localVideo); }
+      if (this.localVideo) {
+        this.localVideo.muted = true; this.localVideo.playsInline = true;
+        videoHost().appendChild(this.localVideo);
+        void this.localVideo.play().catch(() => {});
+      }
     } catch { this.camOn = false; this.localVideo?.remove(); this.localVideo = null; }
     this.emit();
   }
