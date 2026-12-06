@@ -1,7 +1,24 @@
-import { Room, RoomEvent, Track, type Participant, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
+import { Room, RoomEvent, Track, VideoQuality, type Participant, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
 import { getToken } from './auth.js';
 import { SERVER_HTTP } from './config.js';
 import { local } from './device.js';
+
+/**
+ * Cameras are drawn onto the 3D table's canvas, so their <video> elements are never shown on the page.
+ * They still live in this tiny, see-through box inside the viewport, because some browsers stop
+ * decoding (or pause) a video that is not in the document or sits off screen.
+ */
+function videoHost(): HTMLElement {
+  let el = document.getElementById('lt-video-host');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'lt-video-host';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1';
+    document.body.appendChild(el);
+  }
+  return el;
+}
 
 export interface VoicePrefs { noiseSuppression: boolean; speakerVolume: number; micVolume: number }
 
@@ -36,7 +53,10 @@ export class Voice {
     const { url, token } = await r.json();
     const dev = local.get();
     const room = new Room({
-      adaptiveStream: true, dynacast: true,
+      // adaptiveStream must stay off: it pauses a remote camera whose <video> element is not visible on
+      // the page, and ours never are (they are painted onto the table canvas). With it on, remote
+      // players' cameras froze on their first frame. We pick the layer ourselves in attach().
+      adaptiveStream: false, dynacast: true,
       audioCaptureDefaults: { deviceId: dev.mic, noiseSuppression: this.prefs.noiseSuppression, echoCancellation: true, autoGainControl: true },
       videoCaptureDefaults: { deviceId: dev.cam, resolution: { width: 640, height: 480, frameRate: 24 } },
       audioOutput: dev.spk ? { deviceId: dev.spk } : undefined,
@@ -44,11 +64,11 @@ export class Voice {
     this.room = room;
     this.key = key;
     room
-      .on(RoomEvent.TrackSubscribed, (track, _pub, p) => this.attach(track, p))
+      .on(RoomEvent.TrackSubscribed, (track, pub, p) => this.attach(track, pub, p))
       .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => this.detach(track, p))
       .on(RoomEvent.ActiveSpeakersChanged, (sp: Participant[]) => { this.speaking = new Set(sp.map(s => s.identity)); this.emit(); })
       .on(RoomEvent.ParticipantConnected, () => this.refreshPeople())
-      .on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => { this.videos.delete(p.identity); this.refreshPeople(); })
+      .on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => { this.videos.get(p.identity)?.remove(); this.videos.delete(p.identity); this.refreshPeople(); })
       .on(RoomEvent.LocalTrackPublished, () => this.emit())
       .on(RoomEvent.Disconnected, () => { if (this.room === room) { this.room = null; this.key = ''; this.videos.clear(); this.emit(); } });
     await room.connect(url, token);
@@ -59,8 +79,8 @@ export class Voice {
 
   async leave() {
     const r = this.room;
-    this.room = null; this.key = ''; this.micOn = false; this.camOn = false; this.localVideo = null;
-    this.videos.clear(); this.speaking.clear(); this.people = [];
+    this.room = null; this.key = ''; this.micOn = false; this.camOn = false; this.localVideo?.remove(); this.localVideo = null;
+    this.videos.forEach(e => e.remove()); this.videos.clear(); this.speaking.clear(); this.people = [];
     this.audio.forEach(els => els.forEach(e => e.remove())); this.audio.clear();
     if (r) await r.disconnect();
     this.emit();
@@ -72,7 +92,7 @@ export class Voice {
     this.emit();
   }
 
-  private attach(track: RemoteTrack, p: RemoteParticipant) {
+  private attach(track: RemoteTrack, pub: RemoteTrackPublication, p: RemoteParticipant) {
     if (track.kind === Track.Kind.Audio) {
       const el = track.attach();
       el.style.display = 'none';
@@ -80,9 +100,15 @@ export class Voice {
       this.audio.set(p.identity, [...(this.audio.get(p.identity) ?? []), el]);
       this.applyVolume(p);
     } else if (track.kind === Track.Kind.Video) {
+      // Seat cards are about 300 px wide, so the middle simulcast layer is plenty.
+      pub.setVideoQuality(VideoQuality.MEDIUM);
       const el = track.attach() as HTMLVideoElement;
-      el.muted = true; el.playsInline = true;
+      el.muted = true; el.playsInline = true; el.autoplay = true;
+      el.width = 320; el.height = 240;
+      this.videos.get(p.identity)?.remove();
+      videoHost().appendChild(el);
       this.videos.set(p.identity, el);
+      void el.play().catch(() => {});
     }
     this.emit();
   }
@@ -114,9 +140,10 @@ export class Voice {
       const pub = await this.room.localParticipant.setCameraEnabled(on, { deviceId: local.get().cam });
       this.camOn = on;
       const t = pub?.videoTrack;
+      this.localVideo?.remove();
       this.localVideo = on && t ? (t.attach() as HTMLVideoElement) : null;
-      if (this.localVideo) this.localVideo.muted = true;
-    } catch { this.camOn = false; this.localVideo = null; }
+      if (this.localVideo) { this.localVideo.muted = true; this.localVideo.playsInline = true; videoHost().appendChild(this.localVideo); }
+    } catch { this.camOn = false; this.localVideo?.remove(); this.localVideo = null; }
     this.emit();
   }
 
