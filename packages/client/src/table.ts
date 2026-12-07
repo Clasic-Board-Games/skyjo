@@ -7,6 +7,7 @@ import { app, layout, seatColors } from './state.js';
 import { $, $$, ask, closeModal, drawAvatar, esc, toast } from './ui.js';
 import { av } from './launcher-av.js';
 import { voice } from './voice.js';
+import { AvDock } from './av-dock.js';
 import { bridge } from './launcher-bridge.js';
 
 let room: Room | null = null;
@@ -155,13 +156,18 @@ async function syncVoice() {
   const key = `table:${T.roomId}`;
   if (T.status === 'playing' && voice.key !== key && voiceTried !== key) {
     voiceTried = key; // one attempt per table, so a server without voice isn't asked on every move
-    try { await voice.join(key, { mic: micMode === 'open', cam: true }); $('#avState').textContent = ''; }
-    catch (e: any) { $('#avState').textContent = `(${e.message})`; }
+    await dock?.connect(false); // the MIC and CAM buttons try again
   }
   syncAV();
 }
 
+/** The table's voice key while this player is seated at a game in progress. */
+const voiceSeat = () => (T && !T.spectator && T.you !== null && T.status === 'playing' ? `table:${T.roomId}` : null);
+let dock: AvDock | null = null;
+
 function syncAV() {
+  dock?.render();
+  $('#avState').textContent = dock?.error ? `(${dock.error})` : '';
   $<HTMLSelectElement>('#micMode').value = micMode;
   $('#micBtn').hidden = micMode === 'ptt';
   $('#pttBtn').hidden = micMode !== 'ptt';
@@ -393,6 +399,14 @@ function cardChart() {
 }
 
 export function initTable() {
+  dock = new AvDock({
+    game: 'skyjo', strip: false, toast,
+    seat: voiceSeat,
+    join: async () => { const k = voiceSeat(); if (k) await voice.join(k, { mic: micMode === 'open', cam: true }); },
+    ptt: () => micMode === 'ptt',
+    after: syncAV,
+    corner: 'tr', offset: { x: 392, y: 58, px: 0, py: -6, lx: 0, ly: 100 },
+  });
   bridge.onChange(() => { if (T && T.status === 'waiting') renderWaiting(); });
   ['#mini', '#phonePool'].forEach(id => $(id).addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]'); if (!b) return;
