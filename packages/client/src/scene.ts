@@ -118,6 +118,63 @@ export function createScene(stage: HTMLElement, hooks: SceneHooks) {
   }
   function setFace(m: CardMesh, v: number | null) { m.userData.v = v; m.material[2] = faceMat(v); }
 
+  // Looks from the launcher Locker (cosmetics.ts): each seat's card backs, the viewer's deck, the host's table.
+  type BackLook = { bg: string; fg: string; face: string } | { url: string } | null;
+  const backMats = new Map<string, THREE.MeshStandardMaterial>();
+  let seatBacks: BackLook[] = [];
+  let myBack: BackLook = null;
+  function backMatFor(b: BackLook): THREE.MeshStandardMaterial {
+    if (!b) return backM;
+    const key = JSON.stringify(b);
+    let m = backMats.get(key);
+    if (m) return m;
+    if ('url' in b) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 360;
+      const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+      const img = new Image();
+      img.onload = () => { const g = c.getContext('2d')!; g.translate(256, 360); g.rotate(Math.PI); g.drawImage(img, 0, 0, 256, 360); tex.needsUpdate = true; };
+      img.src = b.url;
+      m = std({ map: tex, roughness: 0.55 });
+    } else {
+      m = std({ map: canvasTex(256, 360, (g, w, h) => {
+        g.translate(w, h); g.rotate(Math.PI);
+        g.fillStyle = IVORY; g.fillRect(0, 0, w, h); g.fillStyle = b.bg; rr(g, 14, 14, w - 28, h - 28, 18); g.fill();
+        g.strokeStyle = b.fg; g.lineWidth = 6; rr(g, 34, 34, w - 68, h - 68, 12); g.stroke();
+        g.globalAlpha = 0.35; g.lineWidth = 4;
+        for (let y = 70; y < h - 60; y += 34) { g.beginPath(); g.moveTo(50, y); for (let x = 50; x < w - 50; x += 26) g.quadraticCurveTo(x + 6.5, y - 9, x + 13, y), g.quadraticCurveTo(x + 19.5, y + 9, x + 26, y); g.stroke(); }
+        g.globalAlpha = 1; g.fillStyle = b.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '800 120px "Big Shoulders Display", Impact, sans-serif'; g.fillText(b.face, w / 2, h / 2 - 8);
+        g.font = '800 34px "Big Shoulders Display", Impact, sans-serif'; g.fillText('LOW TIDE', w / 2, h - 52);
+      }), roughness: 0.55 });
+    }
+    backMats.set(key, m);
+    return m;
+  }
+  function paintBacks() {
+    S.traverse(o => {
+      const m = o as CardMesh;
+      if (!m.isMesh || !m.userData || !('up' in m.userData) || !Array.isArray(m.material)) return;
+      m.material[3] = backMatFor(m.userData.seat >= 0 ? seatBacks[m.userData.seat] ?? null : myBack);
+    });
+    deckBlock.material[2] = backMatFor(myBack);
+  }
+  function setLooks(o: { seats: BackLook[]; mine: BackLook; table: { felt: string; rim: string; accent: string } | null }) {
+    seatBacks = o.seats; myBack = o.mine;
+    paintBacks();
+    const tm = table.material as THREE.MeshStandardMaterial;
+    tm.color.set(o.table ? o.table.rim : 0xffffff);
+    const top = (mat.material as THREE.MeshStandardMaterial[])[2];
+    if (o.table) {
+      const t = o.table;
+      top.map = canvasTex(512, 256, (x, w, h) => {
+        x.fillStyle = t.felt; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 3;
+        rr(x, 30, 20, 200, 190, 18); x.stroke(); rr(x, 282, 20, 200, 190, 18); x.stroke();
+        x.fillStyle = t.accent; x.font = '600 26px Inter, sans-serif'; x.textAlign = 'center'; x.fillText('DECK', 130, 240); x.fillText('SHORE', 382, 240);
+      });
+    } else top.map = matTex;
+    top.needsUpdate = true;
+  }
+
   // the deck is a block of card backs, the shore a block topped by its top card
   const deckBlock = new T.Mesh(new T.BoxGeometry(CW, 1, CH), [edge, edge, backM, edge, edge, edge]);
   deckBlock.castShadow = true; S.add(deckBlock);
@@ -482,7 +539,7 @@ export function createScene(stage: HTMLElement, hooks: SceneHooks) {
     resize();
   }
 
-  return { sync, view, setQuality, setVideo, onCard: (f: (seat: number, canvas: HTMLCanvasElement, talk: boolean) => void) => cardListeners.push(f) };
+  return { sync: (v: GameView) => { sync(v); paintBacks(); }, view, setQuality, setVideo, setLooks, onCard: (f: (seat: number, canvas: HTMLCanvasElement, talk: boolean) => void) => cardListeners.push(f) };
 }
 
 export type Scene = ReturnType<typeof createScene>;
