@@ -9,6 +9,7 @@ import { av } from './launcher-av.js';
 import { voice } from './voice.js';
 import { AvDock } from './av-dock.js';
 import { bridge } from './launcher-bridge.js';
+import { cardBack, feltOf, gameLook, onLooksChange, theme, wantLooks } from './cosmetics.js';
 
 let room: Room | null = null;
 let T: TableInfo | null = null;
@@ -56,6 +57,25 @@ function act(a: Action) {
 }
 
 /* ------------------------------------------------------------------ scene */
+
+// Card backs (Low Tide deck, else the table card back) and the host's table theme from the launcher Locker.
+type Back = { bg: string; fg: string; face: string } | { url: string } | null;
+function backOf(id: string | undefined): Back {
+  const deck = gameLook(id)?.a as string[] | undefined;
+  if (deck) return { bg: deck[0], fg: deck[1], face: String(deck[3] ?? '') };
+  const b = cardBack(id);
+  return b ? { url: b.url } : null;
+}
+function applyLooks() {
+  const v = V();
+  if (!T || !v || !scene) return;
+  const ids = T.seats.map(s => (s.bot ? undefined : s.id));
+  const host = T.seats.find(s => s.host && !s.bot)?.id;
+  wantLooks([...ids, host, app.me?.id]);
+  const t = theme(host);
+  scene.setLooks({ seats: v.seats.map((_, i) => backOf(ids[i])), mine: backOf(app.me?.id), table: t && { felt: feltOf(t), rim: t.rim, accent: t.accent } });
+}
+onLooksChange(() => applyLooks());
 
 function ensureScene() {
   if (scene) return scene;
@@ -205,6 +225,7 @@ function render() {
   }
   const sc = ensureScene();
   sc.sync(v);
+  applyLooks();
   const bk = v.seats.map(s => s.id).join(',') + T.spectator;
   if (bk !== bubblesFor) { bubblesFor = bk; renderBubbles(); sc.setVideo(); }
   const lim = v.rules.endPoints.on ? ` · to ${v.rules.endPoints.v}` : v.rules.endRounds.on ? ` of ${v.rules.endRounds.v}` : '';
