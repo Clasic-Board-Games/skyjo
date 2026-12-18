@@ -1,0 +1,23 @@
+.rnd { color: var(--ink2); font-size: 1.2rem; }
+.lt-stage { gap: 1.4rem; }
+.piles { display: flex; gap: 2rem; align-items: flex-end; }
+.pile { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; color: var(--ink2); font-size: 1rem; }
+.lt { width: 5.4rem; height: 7.6rem; border-radius: 0.8rem; background: #fff; border: 0.35rem solid var(--tc, #fff); color: var(--tc); font-family: Fredoka, sans-serif; font-size: 2.4rem; display: grid; place-items: center; box-shadow: 0 0.3rem 0.6rem rgba(0, 0, 0, 0.4); position: relative; }
+.lt.down { background: linear-gradient(160deg, #1b6fa8, #0d3b66); border-color: #8fd8ff; font-size: 1.8rem; color: #fff; }
+.lt.gone { background: transparent; border: 0.2rem dashed var(--line); box-shadow: none; }
+.lt small { position: absolute; bottom: 0.3rem; font-size: 0.9rem; }
+.lt.can { outline: 0.3rem solid var(--sun); outline-offset: 0.15rem; }
+.lt.held { transform: rotate(-4deg); }
+.lt:disabled { opacity: 1; cursor: default; }
+#deep:not(:disabled) { outline: 0.3rem solid var(--sun); outline-offset: 0.15rem; }
+.pool { background: var(--card); border-radius: 1.2rem; padding: 0.8rem 1rem; border-left: 0.4rem solid var(--sc); }
+.phead { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; font-size: 1.05rem; }
+.phead b { font-family: Fredoka, sans-serif; font-size: 1.25rem; }
+.phead span { color: var(--ink2); }
+.grid { display: grid; grid-template-columns: repeat(4, auto); gap: 0.5rem; }
+.others { display: flex; flex-direction: column; gap: 0.5rem; }
+.others .pool { padding: 0.5rem 0.7rem; }
+.others .lt { width: 2.2rem; height: 3rem; font-size: 1.05rem; border-width: 0.18rem; border-radius: 0.35rem; }
+.others .lt.down { font-size: 0.8rem; }
+.others .grid { gap: 0.25rem; }
+.others .phead { font-size: 0.9rem; }

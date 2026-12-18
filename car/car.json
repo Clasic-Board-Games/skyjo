@@ -1,0 +1,11 @@
+{
+  "id": "low-tide",
+  "name": "Low Tide",
+  "blurb": "Keep your pool of cards low. Three of a kind in a column washes away with a Wave!",
+  "color": "#4cc2ff",
+  "icon": "icon.svg",
+  "minPlayers": 2,
+  "maxPlayers": 6,
+  "bots": true,
+  "minutes": 20
+}
