@@ -9,6 +9,7 @@ import { av } from './launcher-av.js';
 import { voice } from './voice.js';
 import { AvDock } from './av-dock.js';
 import { bridge } from './launcher-bridge.js';
+import { turnAlerts } from './launcher-turn.js';
 import { cardBack, feltOf, gameLook, onLooksChange, theme, wantLooks } from './cosmetics.js';
 
 let room: Room | null = null;
@@ -153,6 +154,7 @@ export async function enter(r: Room) {
 }
 
 export async function leave(goLobby = true) {
+  turnAlerts.report(null);
   const r = room;
   room = null; T = null; forget(); bridge.setTable(null);
   await voice.leave();
@@ -165,6 +167,7 @@ export async function leave(goLobby = true) {
 function renderEmpty() {
   $('#empty').hidden = false; $('#waiting').hidden = true; $('#scores').hidden = true; $('#prompt').hidden = true;
   $('#turnPill').textContent = 'Not at a table'; $('#turnPill').className = 'pill';
+  turnAlerts.report(null);
   ['#roundPill', '#rulePill'].forEach(s => ($(s).hidden = true));
   $('#mini').innerHTML = ''; $('#phonePool').innerHTML = ''; $('#bubbles').innerHTML = '';
 }
@@ -221,6 +224,7 @@ function render() {
   if (!v) {
     $('#prompt').hidden = true; $('#scores').hidden = true; $('#roundPill').hidden = true;
     $('#turnPill').textContent = 'Waiting room'; $('#turnPill').className = 'pill';
+    turnAlerts.report(null);
     return;
   }
   const sc = ensureScene();
@@ -310,6 +314,7 @@ function renderPrompt(v: GameView) {
   const pill = $('#turnPill');
   pill.textContent = ph.k === 'over' ? 'Game over' : ph.k === 'scored' ? 'Round over' : mine ? (ph.k === 'reveal' ? 'Flip your cards' : 'Your turn') : actor ? `${actor.name}'s turn` : '';
   pill.className = 'pill' + (mine ? ' go' : '');
+  turnAlerts.report(T!.status === 'playing' && actor && (ph.k === 'draw' || ph.k === 'place' || ph.k === 'flip') ? { key: `${v.round}:${v.actor}`, isMe: mine, name: actor.name } : null);
 }
 
 function renderMini(v: GameView) {
