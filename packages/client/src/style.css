@@ -166,3 +166,9 @@ body.lay-phone:not(.portrait) #phonePool{right:8px;bottom:8px;grid-template-colu
 body.lay-phone:not(.portrait) #phonePool button{height:44px;font-size:18px}
 body.lay-phone:not(.portrait) #prompt{left:calc(50% - 80px);max-width:calc(100% - 340px)}
 body.lay-phone:not(.portrait) #views{top:52px;bottom:auto;right:auto;left:76px;flex-direction:row}
+
+/* TV mode (#tv=1 from a paired TV, Game-Launcher docs/COUCH.md): the TV watches from a spectator
+   seat and shows the shared board big. No controls, no chat, no hand: those stay on the phones. */
+.tv-mode #specBar, .tv-mode #panelBtn, .tv-mode #panelClose, .tv-mode #prompt, .tv-mode #avBox, .tv-mode #chatPane, .tv-mode #rematchBtn, .tv-mode #leaveBtn, .tv-mode #hint { display: none !important; }
+.tv-mode .av-dock, .tv-mode .lb-invite-btn { display: none !important; }
+.tv-mode body, body.tv-mode { cursor: none; }
