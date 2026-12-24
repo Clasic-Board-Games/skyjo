@@ -1,5 +1,5 @@
 import type { Room } from 'colyseus.js';
-import { PRESETS, tierFor, type LadderId } from '@lowtide/rules';
+import { PRESETS, type LadderId } from '@lowtide/rules';
 import { loadStats } from './launcher.js';
 import { net, type BotChoice, type ChatLine, type RoomListing } from './net.js';
 import { casualDefaults } from './setup.js';
@@ -74,7 +74,7 @@ async function renderRating() {
   try {
     const st = await loadStats();
     const r = st.ladders[ladder];
-    $('#myRating').innerHTML = r ? `Your ${esc(PRESETS[ladder].label)} rating: <b>${r.rating}</b> · ${esc(tierFor(r.rating))}` : `No ${esc(PRESETS[ladder].label)} games yet. Everyone starts at 1200 (${tierFor(1200)}).`;
+    $('#myRating').innerHTML = r ? `Your ${esc(PRESETS[ladder].label)} rating: <b>${r.rating}</b>` : `No ${esc(PRESETS[ladder].label)} games yet. Everyone starts at 1200.`;
   } catch { $('#myRating').textContent = ''; }
 }
 

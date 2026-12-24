@@ -11,6 +11,7 @@ import { AvDock } from './av-dock.js';
 import { bridge } from './launcher-bridge.js';
 import { turnAlerts } from './launcher-turn.js';
 import { cardBack, feltOf, gameLook, onLooksChange, theme, wantLooks } from './cosmetics.js';
+import { rankDelta, rankPic, rankTag } from './rank-badge.js';
 
 let room: Room | null = null;
 let T: TableInfo | null = null;
@@ -118,7 +119,10 @@ function drawCard(x: CanvasRenderingContext2D, i: number, W: number, H: number):
     x.fillText(p.bot ? `${BOT_LEVELS[p.level]} bot` : si?.autopilot ? 'left the game' : 'camera off', W / 2, 142);
   }
   x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, H - 36, W, 36);
-  x.fillStyle = '#fff'; x.font = '600 18px Inter,sans-serif'; x.textAlign = 'left'; x.fillText((self ? 'You' : p.name).slice(0, 16), 14, H - 12);
+  x.fillStyle = '#fff'; x.font = '600 18px Inter,sans-serif'; x.textAlign = 'left';
+  const pic = p.bot ? null : rankPic(p.id);
+  if (pic) x.drawImage(pic, 8, H - 33, 30, 30);
+  x.fillText((self ? 'You' : p.name).slice(0, pic ? 13 : 16), pic ? 42 : 14, H - 12);
   if (!p.bot) {
     const off = muted || (self && (micMode === 'ptt' ? !ptt : !voice.micOn)) || !voice.room;
     x.fillStyle = off ? '#ff5a36' : '#7be0a2'; x.font = '700 13px Inter,sans-serif'; x.textAlign = 'right';
@@ -265,7 +269,7 @@ function renderWaiting() {
   $('#wType').textContent = ranked ? `ranked · ${ladderName(t.ladder)}` : 'casual';
   const empty = Math.max(0, t.settings.players - t.seats.length - invited);
   const emptyNote = ranked ? 'Empty seat: waiting for a player' : t.botLevel === 'none' ? 'Empty seat: stays empty unless someone joins' : 'Empty seat: a bot takes it when the host starts';
-  $('#wSeats').innerHTML = t.seats.map((s, i) => `<div class="seatrow"><span class="lb-who"><span class="dot ${s.connected ? '' : 'off'}"></span>${s.bot ? '' : bridge.avatarImg(s.id, s.name)}${esc(s.name)}${s.bot ? ` <span class="note">${s.level} bot</span>` : ''}${s.host ? ' <span class="tag">host</span>' : ''}</span>${host && s.bot ? `<button class="pm" data-rm="${i}">Remove</button>` : ''}</div>`).join('') +
+  $('#wSeats').innerHTML = t.seats.map((s, i) => `<div class="seatrow"><span class="lb-who"><span class="dot ${s.connected ? '' : 'off'}"></span>${s.bot ? '' : bridge.avatarImg(s.id, s.name) + rankTag(s.id)}${esc(s.name)}${s.bot ? ` <span class="note">${s.level} bot</span>` : ''}${s.host ? ' <span class="tag">host</span>' : ''}</span>${host && s.bot ? `<button class="pm" data-rm="${i}">Remove</button>` : ''}</div>`).join('') +
     bridge.invitedHtml(t.roomId, t.seats.map(s => s.id)) +
     Array.from({ length: empty }, () => `<div class="seatrow note">${emptyNote}</div>`).join('');
   $('#wRules').innerHTML = t.summary.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('');
@@ -338,7 +342,7 @@ function renderPlayers(v: GameView) {
     const si = T!.seats[i];
     const flags = voice.blocked.has(x.id) ? ' <span class="note">blocked</span>' : voice.mutedByMe.has(x.id) ? ' <span class="note">muted</span>' : '';
     const status = si && !si.bot && (!si.connected || si.autopilot) ? ` <span class="note">${si.autopilot ? 'auto-play' : 'reconnecting'}</span>` : '';
-    return `<tr class="${i === me ? 'me' : ''} ${i === v.actor && !over ? 'cur' : ''}"><td><span class="sw" style="background:${cols[i]};border-radius:50%"></span>${esc(i === me ? 'You' : x.name)}${x.bot ? ` <span class="note">${BOT_LEVELS[x.level]} bot</span>` : ''}${v.ender === i ? ' <span class="tag">all up</span>' : ''}${flags}${status}${i !== me && !x.bot ? ` <button class="pm" data-pm="${i}" aria-label="Options for ${esc(x.name)}">⋯</button>` : ''}</td><td class="num">${x.showing}</td><td class="num"><b>${x.total}</b></td><td class="num">${x.waves}</td></tr>`;
+    return `<tr class="${i === me ? 'me' : ''} ${i === v.actor && !over ? 'cur' : ''}"><td><span class="sw" style="background:${cols[i]};border-radius:50%"></span>${rankTag(x.bot ? null : x.id)}${esc(i === me ? 'You' : x.name)}${x.bot ? ` <span class="note">${BOT_LEVELS[x.level]} bot</span>` : ''}${v.ender === i ? ' <span class="tag">all up</span>' : ''}${flags}${status}${i !== me && !x.bot ? ` <button class="pm" data-pm="${i}" aria-label="Options for ${esc(x.name)}">⋯</button>` : ''}</td><td class="num">${x.showing}</td><td class="num"><b>${x.total}</b></td><td class="num">${x.waves}</td></tr>`;
   }).join('');
 }
 
@@ -390,12 +394,12 @@ function showResult() {
   if (!result || !T) return;
   const order = [...result.seats].sort((a: any, b: any) => a.place - b.place);
   const mine = order.find((s: any) => s.seat === T!.you);
-  const delta = (s: any) => { const r = ratings?.ratings?.find((x: any) => x.playerId === s.playerId); return r ? r.after - r.before : null; };
+  const delta = (s: any) => { const r = ratings?.ratings?.find((x: any) => x.playerId === s.playerId); return rankDelta(r); };
   const ord = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
   const title = T.spectator ? `${esc(order[0].displayName)} wins ${esc(result.tableName)}` : mine?.place === 1 ? 'You win the table' : `You finished ${ord[mine?.place ?? 0] ?? ''}`;
   const host = T.seats[T.you ?? -1]?.host;
-  const note = T.spectator ? 'You watched as a spectator, so your record does not change.' : result.ranked ? (ratings ? 'Ratings updated by your launcher.' : 'Sending the result to your launcher…') : 'Casual game: wins and losses count, ratings do not change.';
-  void ask(title, `<p>${esc(result.endReason)}. Lowest total wins.</p><table><tr><th>Player</th><th class="num">Points</th><th class="num">Waves</th>${result.ranked ? '<th class="num">Rating</th>' : ''}</tr>${order.map((s: any) => { const d = delta(s); return `<tr class="${s.seat === T!.you ? 'me' : ''}"><td>${s.place}. ${esc(s.displayName)}${s.bot ? ' <span class="note">bot</span>' : ''}${s.leftEarly ? ' <span class="note">left</span>' : ''}</td><td class="num">${s.finalScore}</td><td class="num">${s.waves}</td>${result.ranked ? `<td class="num ${d === null ? '' : d >= 0 ? 'pos' : 'neg'}">${d === null ? '' : (d >= 0 ? '+' : '') + d}</td>` : ''}</tr>`; }).join('')}</table><p>${note}</p>
+  const note = T.spectator ? 'You watched as a spectator, so your record does not change.' : result.ranked ? (ratings ? 'Ranks updated by your launcher.' : 'Sending the result to your launcher…') : 'Casual game: wins and losses count, ranks do not change.';
+  void ask(title, `<p>${esc(result.endReason)}. Lowest total wins.</p><table><tr><th>Player</th><th class="num">Points</th><th class="num">Waves</th>${result.ranked ? '<th class="num">Rank</th>' : ''}</tr>${order.map((s: any) => { const d = delta(s); return `<tr class="${s.seat === T!.you ? 'me' : ''}"><td>${s.place}. ${rankTag(s.bot ? null : s.playerId)}${esc(s.displayName)}${s.bot ? ' <span class="note">bot</span>' : ''}${s.leftEarly ? ' <span class="note">left</span>' : ''}</td><td class="num">${s.finalScore}</td><td class="num">${s.waves}</td>${result.ranked ? `<td class="num ${d === null ? '' : d >= 0 ? 'pos' : 'neg'}">${d === null ? '' : (d >= 0 ? '+' : '') + d}</td>` : ''}</tr>`; }).join('')}</table><p>${note}</p>
     <div class="row">${host ? '<button class="pri" data-v="again">Rematch</button>' : ''}<button data-v="ranks">See rankings</button><button data-v="lobby">Back to lobby</button><button data-v="stay">Look at the table</button></div>${host ? '<p class="note">Rematch reopens the waiting room. The game starts when you press Start.</p>' : ''}`)
     .then(r => { if (r === 'again') room?.send('rematch'); else if (r === 'ranks') location.hash = 'ranks'; else if (r === 'lobby') void leave(); });
 }
